@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Informaticbot Web</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            text-align: center;
+            padding: 20px;
+        }
+        .search-container {
+            margin-top: 20px;
+        }
+        input {
+            width: 60%;
+            padding: 10px;
+            font-size: 16px;
+            border: 2px solid #ccc; /* Bordo visibile per la barra di ricerca */
+            border-radius: 5px;
+        }
+        button {
+            padding: 10px 20px;
+            font-size: 16px;
+            cursor: pointer;
+            margin: 5px;
+        }
+        .chat-container {
+            background: #272d5f;
+            border-radius: 15px;
+            padding: 20px;
+            width: 100%;
+            max-width: 500px;
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.2);
+            display: flex;
+            flex-direction: column;
+            height: 80vh;
+            justify-content: space-between;
+            transition: background 0.3s;
+        }
+        .dark-mode {
+            background-color: #121212;
+            color: white;
+        }
+        .dark-mode .chat-container {
+            background: #1e1e1e;
+        }
+        .messages {
+            overflow-y: auto;
+            flex-grow: 1;
+            padding: 10px;
+            height: 400px;
+            margin-bottom: 20px;
+        }
+        .message {
+            padding: 10px;
+            margin: 10px 0;
+            background-color: #fff;
+            border-radius: 5px;
+            max-width: 80%;
+            word-wrap: break-word;
+        }
+        .message.bot {
+            background-color: #4caf50;
+            color: white;
+            align-self: flex-start;
+        }
+        .message.user {
+            background-color: #272d5f;
+            color: white;
+            align-self: flex-end;
+        }
+        .dark-mode .message.user {
+            background-color: #444;
+        }
+        input[type="text"] {
+            width: 80%;
+            padding: 10px;
+            border-radius: 5px;
+            border: none;
+            outline: none;
+        }
+    </style>
+</head>
+<body>
+
+<h1>Informaticbot, il browser web dell’informatica e Chatbot AI</h1>
+<p><strong>Prendi informazioni dal nostro motore di ricerca e interagisci con il chatbot AI.</strong></p>
+
+<div class="search-container">
+    <input type="text" id="searchInput" placeholder="Cerca..." onkeydown="handleSearchKeyDown(event)">
+</div>
+
+<div id="results"></div>
+
+<div class="chat-container">
+    <button onclick="toggleDarkMode()">🌙/☀️</button>
+    <button onclick="sendMessage()">Invia</button>
+    <div class="messages" id="messages"></div>
+    <div class="input-container">
+        <input type="text" id="userMessage" placeholder="Scrivi un messaggio..." onkeydown="handleMessageKeyDown(event)">
+    </div>
+</div>
+
+<script>
+    let ttsEnabled = true;
+
+    function toggleDarkMode() {
+        document.body.classList.toggle("dark-mode");
+    }
+
+    function sendMessage() {
+        const userMessage = document.getElementById("userMessage").value;
+        if (!userMessage) return;
+
+        displayMessage(userMessage, "user");
+        document.getElementById("userMessage").value = "";
+
+        fetchGeminiResponse(userMessage);
+    }
+
+    function displayMessage(message, sender) {
+        const messageElement = document.createElement("div");
+        messageElement.classList.add("message", sender);
+        messageElement.textContent = message;
+        document.getElementById("messages").appendChild(messageElement);
+        document.getElementById("messages").scrollTop = document.getElementById("messages").scrollHeight;
+    }
+
+    async function fetchGeminiResponse(userMessage) {
+        const data = { contents: [{ parts: [{ text: userMessage }] }] };
+
+        try {
+            const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=AIzaSyBWDq3IE2GLkyqXRA7rWabX-XS-Dv9-LMo`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(data)
+            });
+
+            const result = await response.json();
+            const aiText = result.candidates?.[0]?.content?.parts?.[0]?.text;
+
+            displayMessage(aiText || "Mi dispiace, non ho trovato una risposta.", "bot");
+        } catch (error) {
+            console.error("Errore nella richiesta:", error);
+            displayMessage("Errore nel ricevere la risposta. Riprova più tardi.", "bot");
+        }
+    }
+
+    function handleSearchKeyDown(event) {
+        if (event.key === "Enter") {
+            event.preventDefault();
+            searchWikipedia();
+        }
+    }
+
+    function handleMessageKeyDown(event) {
+        if (event.key === "Enter") {
+            event.preventDefault();
+            sendMessage();
+        }
+    }
+
+    function searchWikipedia() {
+        let query = document.getElementById('searchInput').value;
+        let url = `https://it.wikipedia.org/w/api.php?action=query&format=json&origin=*&prop=pageimages|extracts&exintro=1&explaintext=1&pithumbsize=200&generator=search&gsrsearch=${encodeURIComponent(query)}`;
+        
+        fetch(url)
+            .then(response => response.json())
+            .then(data => {
+                let resultsContainer = document.getElementById('results');
+                resultsContainer.innerHTML = '';
+                
+                if (data.query) {
+                    Object.values(data.query.pages).forEach(page => {
+                        let imgSrc = page.thumbnail ? page.thumbnail.source : 'https://via.placeholder.com/100';
+                        resultsContainer.innerHTML += `
+                            <div class='result-item'>
+                                <img src="${imgSrc}" alt="${page.title}" style="max-width: 100px; max-height: 100px; margin-right: 10px; float: left;">
+                                <h2>${page.title}</h2>
+                                <p>${page.extract}</p>
+                                <p><a href="https://it.wikipedia.org/wiki/${encodeURIComponent(page.title)}" target="_blank">Leggi di più</a></p>
+                            </div>`;
+                    });
+                } else {
+                    resultsContainer.innerHTML = '<p>Nessun risultato trovato.</p>';
+                }
+            })
+            .catch(error => {
+                console.error('Errore:', error);
+                alert('Errore nel recupero delle informazioni.');
+            });
+    }
+
+</script>
+
+</body>
+</html>
